@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+:root {
+  --bg-outer: #1b1b1c;
+  --bg-inner: #050506;
+  --fg: #e8d9b0;
+  --fg-dim: rgba(232, 217, 176, 0.55);
+  --fg-faint: rgba(232, 217, 176, 0.22);
+  --fg-ghost: rgba(232, 217, 176, 0.08);
+  --danger: oklch(0.62 0.14 28);
+}
+
+@theme inline {
+  --color-bg-outer: var(--bg-outer);
+  --color-bg-inner: var(--bg-inner);
+  --color-fg: var(--fg);
+  --color-fg-dim: var(--fg-dim);
+  --color-fg-faint: var(--fg-faint);
+  --color-fg-ghost: var(--fg-ghost);
+  --font-serif: var(--font-cormorant);
+  --font-mono: var(--font-jetbrains);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: radial-gradient(
+    ellipse at center,
+    #050506 0%,
+    #050506 15%,
+    #0c0c0d 45%,
+    #1b1b1c 100%
+  );
+  color: var(--fg);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  overflow: hidden;
+}
