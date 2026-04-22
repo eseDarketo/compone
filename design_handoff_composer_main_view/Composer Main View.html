@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Composer — Main View</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-outer: #1b1b1c;
+    --bg-inner: #050506;
+    --fg: #E8D9B0;                /* bright beige */
+    --fg-dim: rgba(232, 217, 176, 0.55);
+    --fg-faint: rgba(232, 217, 176, 0.22);
+    --fg-ghost: rgba(232, 217, 176, 0.08);
+    --danger: oklch(0.62 0.14 28);
+    --serif: "Cormorant Garamond", "Garamond", serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--mono);
+    color: var(--fg);
+    background: radial-gradient(ellipse at center, var(--bg-inner) 0%, var(--bg-inner) 15%, #0c0c0d 45%, var(--bg-outer) 100%);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+  }
+  /* Subtle star field behind everything */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 12% 18%, rgba(232,217,176,0.35), transparent 60%),
+      radial-gradient(1px 1px at 82% 72%, rgba(232,217,176,0.28), transparent 60%),
+      radial-gradient(1px 1px at 44% 88%, rgba(232,217,176,0.25), transparent 60%),
+      radial-gradient(1px 1px at 68% 12%, rgba(232,217,176,0.22), transparent 60%),
+      radial-gradient(1px 1px at 24% 66%, rgba(232,217,176,0.18), transparent 60%),
+      radial-gradient(1.5px 1.5px at 92% 30%, rgba(232,217,176,0.3), transparent 60%),
+      radial-gradient(1px 1px at 6% 48%, rgba(232,217,176,0.2), transparent 60%);
+    pointer-events: none;
+    opacity: 0.6;
+    z-index: 0;
+  }
+
+  /* --------- Top bar --------- */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 32px;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    z-index: 10;
+  }
+  .topbar .brand { display: flex; align-items: center; gap: 10px; }
+  .topbar .brand .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--fg); box-shadow: 0 0 8px var(--fg);
+  }
+  .topbar .brand .dot.off { background: var(--fg-faint); box-shadow: none; }
+  .topbar .crumbs { display: flex; gap: 28px; }
+  .topbar .crumb { color: var(--fg-faint); transition: color .2s; cursor: pointer; }
+  .topbar .crumb.active { color: var(--fg); }
+  .topbar .crumb:hover { color: var(--fg-dim); }
+
+  /* --------- Stage --------- */
+  .stage { position: fixed; inset: 0; z-index: 1; }
+  #toroid { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* --------- Center chord --------- */
+  .center {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    z-index: 4;
+    pointer-events: none;
+    transition: opacity .5s ease;
+  }
+  .chord-name {
+    font-family: var(--serif);
+    font-weight: 300;
+    font-size: clamp(120px, 14vw, 220px);
+    line-height: 0.9;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+    text-shadow: 0 0 60px rgba(232,217,176,0.18);
+  }
+  .chord-name .ext {
+    font-size: 0.38em;
+    font-style: italic;
+    font-weight: 300;
+    color: var(--fg-dim);
+    vertical-align: super;
+    margin-left: 2px;
+    letter-spacing: 0;
+  }
+  .chord-quality {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+    margin-top: 22px;
+  }
+  .chord-notes {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    color: var(--fg-dim);
+    margin-top: 10px;
+  }
+  .chord-notes .sep { color: var(--fg-faint); margin: 0 10px; }
+
+  /* Idle state */
+  .idle-center {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 300;
+    color: var(--fg-dim);
+    text-align: center;
+  }
+  .idle-center .big {
+    font-size: clamp(32px, 3.2vw, 48px);
+    line-height: 1.25;
+    max-width: 18ch;
+    margin: 0 auto;
+  }
+  .idle-center .small {
+    display: block;
+    margin-top: 28px;
+    font-family: var(--mono);
+    font-style: normal;
+    font-size: 10px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+  }
+  .pulse-ring {
+    position: absolute; left: 50%; top: 50%;
+    width: 120px; height: 120px;
+    border: 1px solid var(--fg-faint);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    animation: pulse 3.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.5; transform: translate(-50%,-50%) scale(1); }
+    50% { opacity: 0.15; transform: translate(-50%,-50%) scale(1.35); }
+  }
+
+  /* --------- Orbital key labels --------- */
+  .orbit-keys {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .key-label {
+    position: absolute;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity .6s ease;
+  }
+  .key-label .sym { color: var(--fg); font-size: 11px; margin-right: 8px; }
+  .key-label .rel { color: var(--fg-faint); font-size: 9px; }
+  .key-label.visible { opacity: 1; }
+
+  /* --------- Suggestions on outer ring --------- */
+  .suggestions {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .sugg {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: auto;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .7s ease, transform .2s ease;
+  }
+  .sugg.visible { opacity: 1; }
+  .sugg:hover { transform: translate(-50%, -50%) scale(1.08); }
+  .sugg .swatch {
+    width: 6px; height: 6px; border-radius: 50%;
+    margin: 0 auto 10px;
+    background: var(--sw, var(--fg));
+    box-shadow: 0 0 12px var(--sw, var(--fg));
+  }
+  .sugg .sym {
+    font-family: var(--serif);
+    font-weight: 300;
+    font-size: 28px;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+    line-height: 1;
+  }
+  .sugg .sym .ext { font-size: 0.55em; color: var(--fg-dim); font-style: italic; vertical-align: super; margin-left: 1px; }
+  .sugg .rn {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--fg-faint);
+    margin-top: 8px;
+    text-transform: uppercase;
+  }
+  .sugg .weight-bar {
+    width: 32px; height: 1px;
+    background: var(--fg-faint);
+    margin: 10px auto 0;
+    position: relative;
+  }
+  .sugg .weight-bar::after {
+    content: "";
+    position: absolute; left: 0; top: 0; height: 100%;
+    width: calc(var(--w, 0.5) * 100%);
+    background: var(--sw, var(--fg));
+    box-shadow: 0 0 4px var(--sw, var(--fg));
+  }
+
+  /* Density variants */
+  body[data-density="compact"] .sugg .sym { font-size: 22px; }
+  body[data-density="compact"] .sugg .rn { font-size: 8px; margin-top: 6px; }
+  body[data-density="compact"] .sugg .weight-bar { width: 24px; margin-top: 7px; }
+  body[data-density="compact"] .chord-name { font-size: clamp(96px, 11vw, 180px); }
+  body[data-density="compact"] .key-label { font-size: 9px; }
+
+  /* --------- Progression ribbon --------- */
+  .progression {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 24px 32px 22px;
+    z-index: 5;
+    background: linear-gradient(to top, rgba(5,5,6,0.7), transparent);
+  }
+  .prog-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+    margin-bottom: 12px;
+    display: flex; justify-content: space-between;
+  }
+  .prog-label .right { color: var(--fg-dim); }
+  .prog-list {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+  .prog-list::-webkit-scrollbar { display: none; }
+  .prog-node {
+    display: flex; flex-direction: column; align-items: center;
+    min-width: 82px;
+    padding: 0 6px;
+    position: relative;
+  }
+  .prog-node .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--nc, var(--fg));
+    box-shadow: 0 0 10px var(--nc, var(--fg));
+    margin-bottom: 10px;
+  }
+  .prog-node .sym {
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 300;
+    color: var(--fg);
+    line-height: 1;
+  }
+  .prog-node .sym .ext { font-size: 0.55em; color: var(--fg-dim); font-style: italic; vertical-align: super; }
+  .prog-node .meta {
+    font-family: var(--mono);
+    font-size: 8px;
+    letter-spacing: 0.25em;
+    color: var(--fg-faint);
+    margin-top: 6px;
+    text-transform: uppercase;
+  }
+  .prog-node .conn {
+    position: absolute;
+    top: 3px;
+    right: -41px;
+    width: 82px;
+    height: 2px;
+    display: flex; align-items: center;
+    pointer-events: none;
+  }
+  .prog-node .conn svg { width: 100%; height: 8px; overflow: visible; }
+  .prog-node.now .dot {
+    animation: nodepulse 1.4s ease-in-out infinite;
+  }
+  .prog-node.now .sym { color: var(--fg); }
+  @keyframes nodepulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.35); }
+  }
+
+  /* --------- Left rail: mic + meter --------- */
+  .mic-rail {
+    position: fixed;
+    left: 32px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    z-index: 6;
+  }
+  .mic-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--fg-faint);
+    background: rgba(5,5,6,0.4);
+    color: var(--fg);
+    display: grid; place-items: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+  }
+  .mic-btn:hover { border-color: var(--fg-dim); }
+  .mic-btn.on { border-color: var(--fg); box-shadow: 0 0 18px rgba(232,217,176,0.25); }
+  .mic-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.4; }
+  .meter {
+    width: 2px; height: 140px;
+    background: var(--fg-ghost);
+    position: relative;
+    overflow: hidden;
+  }
+  .meter-fill {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(to top, var(--fg), rgba(232,217,176,0.3));
+    height: 0%;
+    transition: height .1s linear;
+  }
+  .mic-rail .lbl {
+    font-family: var(--mono);
+    font-size: 8px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    margin-top: 4px;
+  }
+
+  /* --------- Right rail: controls --------- */
+  .controls-rail {
+    position: fixed;
+    right: 32px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 18px;
+    z-index: 6;
+  }
+  .ctl {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+    cursor: pointer;
+    padding: 6px 4px;
+  }
+  .ctl .k {
+    font-family: var(--mono);
+    font-size: 8px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+  }
+  .ctl .v {
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 300;
+    color: var(--fg);
+    font-style: italic;
+  }
+  .ctl .v.off { color: var(--fg-faint); font-style: normal; font-size: 11px; font-family: var(--mono); letter-spacing: 0.3em; text-transform: uppercase; }
+  .ctl:hover .k { color: var(--fg-dim); }
+
+  /* --------- Tweaks panel --------- */
+  .tweaks {
+    position: fixed;
+    right: 24px; bottom: 24px;
+    background: rgba(10,10,11,0.92);
+    border: 1px solid var(--fg-faint);
+    backdrop-filter: blur(10px);
+    padding: 18px 20px;
+    min-width: 260px;
+    z-index: 20;
+    display: none;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--fg-dim);
+  }
+  .tweaks.open { display: block; }
+  .tweaks h4 {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--fg);
+    margin-bottom: 14px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .tweaks h4 .close {
+    cursor: pointer; color: var(--fg-faint); font-size: 14px;
+  }
+  .tweaks .row {
+    display: flex; flex-direction: column; gap: 6px;
+    margin-bottom: 14px;
+  }
+  .tweaks .row > label {
+    font-size: 8px; letter-spacing: 0.3em; text-transform: uppercase;
+    color: var(--fg-faint);
+  }
+  .tweaks .seg {
+    display: flex; border: 1px solid var(--fg-faint);
+  }
+  .tweaks .seg > button {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--fg-faint);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 6px 4px;
+    cursor: pointer;
+    transition: color .15s, background .15s;
+  }
+  .tweaks .seg > button:hover { color: var(--fg-dim); }
+  .tweaks .seg > button.active { background: var(--fg); color: #0a0a0b; }
+  .tweaks input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 1px;
+    background: var(--fg-faint);
+    outline: none;
+  }
+  .tweaks input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--fg); cursor: pointer;
+  }
+  .tweaks input[type="range"]::-moz-range-thumb {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--fg); cursor: pointer; border: none;
+  }
+  .tweaks .check {
+    display: flex; align-items: center; gap: 8px;
+    cursor: pointer;
+  }
+  .tweaks .check .box {
+    width: 12px; height: 12px;
+    border: 1px solid var(--fg-faint);
+    position: relative;
+  }
+  .tweaks .check.on .box { background: var(--fg); border-color: var(--fg); }
+
+  /* State demo selector (appears in place of real detection) */
+  .state-demo {
+    position: fixed;
+    left: 50%; bottom: 24px;
+    transform: translateX(-50%);
+    display: flex; gap: 2px;
+    z-index: 15;
+    border: 1px solid var(--fg-faint);
+    background: rgba(10,10,11,0.9);
+    backdrop-filter: blur(8px);
+  }
+  .state-demo button {
+    background: transparent;
+    border: none;
+    color: var(--fg-faint);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 10px 18px;
+    cursor: pointer;
+  }
+  .state-demo button.active { color: var(--fg); background: rgba(232,217,176,0.08); }
+  body[data-state="progression"] .state-demo ~ .progression,
+  body:not([data-show-prog="false"]) .progression { display: block; }
+  body[data-show-prog="false"] .progression { display: none; }
+
+  /* Hide progression when idle */
+  body[data-state="idle"] .progression,
+  body[data-state="detected"] .progression { display: none; }
+  body[data-show-prog="false"][data-state="progression"] .progression { display: none; }
+
+  body[data-state="idle"] .center-chord { display: none; }
+  body[data-state="idle"] .orbit-keys,
+  body[data-state="idle"] .suggestions { opacity: 0; }
+  body[data-state="idle"] .center-idle { display: block; }
+  body:not([data-state="idle"]) .center-idle { display: none; }
+
+  /* Key display variants */
+  body[data-keydisplay="hidden"] .orbit-keys { display: none; }
+  body[data-keydisplay="tags"] .orbit-keys { top: auto; bottom: 38%; height: auto; }
+  body[data-keydisplay="tags"] .key-label {
+    position: relative;
+    display: inline-block;
+    left: auto !important;
+    top: auto !important;
+    margin: 4px 6px;
+  }
+  body[data-keydisplay="tags"] .orbit-keys {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    top: 62%; left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: 600px;
+    inset: auto;
+  }
+</style>
+</head>
+<body data-state="detected" data-density="compact" data-accent="ochre" data-show-prog="true" data-keydisplay="orbital">
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="brand">
+    <div class="dot" id="brand-dot"></div>
+    <span>Observatory · v0.1</span>
+  </div>
+  <div class="crumbs">
+    <span class="crumb active">Compose</span>
+    <span class="crumb">Library</span>
+    <span class="crumb">Theory</span>
+  </div>
+  <div style="display:flex;gap:20px;align-items:center;">
+    <span style="color:var(--fg-faint)">Session · 00:04:12</span>
+    <span class="crumb" id="tweaks-toggle" style="cursor:pointer;">Tweaks</span>
+  </div>
+</div>
+
+<!-- STAGE with toroid canvas -->
+<div class="stage">
+  <canvas id="toroid"></canvas>
+</div>
+
+<!-- Idle center -->
+<div class="center center-idle" style="display:none">
+  <div class="idle-center">
+    <div class="pulse-ring"></div>
+    <div class="big">Listening.</div>
+    <div class="small">Play something. Anything.</div>
+  </div>
+</div>
+
+<!-- Detected center -->
+<div class="center center-chord">
+  <div class="chord-name" id="chord-sym">C<span class="ext">maj7</span></div>
+  <div class="chord-quality" id="chord-qual">MAJOR · TONIC</div>
+  <div class="chord-notes" id="chord-notes">
+    C<span class="sep">·</span>E<span class="sep">·</span>G<span class="sep">·</span>B
+  </div>
+</div>
+
+<!-- Orbital key labels -->
+<div class="orbit-keys" id="orbit-keys"></div>
+
+<!-- Suggestions -->
+<div class="suggestions" id="suggestions"></div>
+
+<!-- Left rail -->
+<div class="mic-rail">
+  <button class="mic-btn on" id="mic-btn" aria-label="Toggle microphone">
+    <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+  </button>
+  <div class="meter"><div class="meter-fill" id="meter-fill"></div></div>
+  <span class="lbl">Input</span>
+</div>
+
+<!-- Right rail -->
+<div class="controls-rail">
+  <div class="ctl" title="Key lock">
+    <span class="k">Key Lock</span>
+    <span class="v off">free</span>
+  </div>
+  <div class="ctl" title="Undo last chord">
+    <span class="k">Undo</span>
+    <span class="v">←</span>
+  </div>
+  <div class="ctl" title="Save progression">
+    <span class="k">Save</span>
+    <span class="v">progression</span>
+  </div>
+</div>
+
+<!-- Progression ribbon -->
+<div class="progression" id="progression">
+  <div class="prog-label">
+    <span>Progression · Session path</span>
+    <span class="right"><span id="prog-count">—</span> chords · <span id="prog-time">—</span></span>
+  </div>
+  <div class="prog-list" id="prog-list"></div>
+</div>
+
+<!-- State demo buttons (prototype affordance, not part of real product) -->
+<div class="state-demo" role="tablist">
+  <button data-state="idle">Idle</button>
+  <button data-state="detected" class="active">Detected</button>
+  <button data-state="progression">With path</button>
+</div>
+
+<!-- Tweaks panel -->
+<div class="tweaks" id="tweaks">
+  <h4>Tweaks <span class="close" id="tweaks-close">×</span></h4>
+  <div class="row">
+    <label>Density</label>
+    <div class="seg" data-tweak="density">
+      <button data-v="spacious">Spacious</button>
+      <button data-v="compact">Compact</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>Accent palette</label>
+    <div class="seg" data-tweak="accent">
+      <button data-v="ochre">Ochre</button>
+      <button data-v="aurora">Aurora</button>
+      <button data-v="ember">Ember</button>
+      <button data-v="moonstone">Moonstone</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>Particle count · <span id="pc-val">900</span></label>
+    <input type="range" id="pc" min="300" max="1800" step="50" value="900">
+  </div>
+  <div class="row">
+    <label>Toroid style</label>
+    <div class="seg" data-tweak="toroid">
+      <button data-v="dotted">Dotted</button>
+      <button data-v="rings">Rings</button>
+      <button data-v="threads">Threads</button>
+      <button data-v="stars">Stars</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>Key display</label>
+    <div class="seg" data-tweak="keydisplay">
+      <button data-v="orbital">Orbital</button>
+      <button data-v="tags">Tag row</button>
+      <button data-v="hidden">Hidden</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="check" id="showprog-check">
+      <div class="box"></div>
+      <span>Show progression path</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   TWEAK DEFAULTS (editable via host)
+   ============================================================ */
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "density": "compact",
+  "accent": "ochre",
+  "particleCount": 1150,
+  "toroidStyle": "dotted",
+  "keyDisplay": "orbital",
+  "showProgression": true,
+  "cardLayout": "default",
+  "mapStyle": "density"
+}/*EDITMODE-END*/;
+
+/* ============================================================
+   MOCK DATA — drives all three states
+   ============================================================ */
+
+// oklch colors. These would come from your color-theory skill.
+const COLORS = {
+  // current chord (Cmaj7 — major 7th, "contemplative resolved warmth")
+  current: "oklch(0.78 0.14 82)",     // warm ochre-gold
+  // suggestions — 8 around the ring. Each already contextualized vs. current.
+  suggestions: [
+    { sym: "Am",    ext: "",    rn: "vi",      w: 0.95, c: "oklch(0.60 0.12 22)"  }, // warm rust (relative minor)
+    { sym: "F",     ext: "maj7",rn: "IV",      w: 0.88, c: "oklch(0.72 0.13 135)" }, // mossy green
+    { sym: "G",     ext: "",    rn: "V",       w: 0.82, c: "oklch(0.70 0.15 205)" }, // cerulean (dominant tension)
+    { sym: "Dm",    ext: "7",   rn: "ii",      w: 0.75, c: "oklch(0.55 0.11 280)" }, // muted violet
+    { sym: "Em",    ext: "7",   rn: "iii",     w: 0.62, c: "oklch(0.50 0.09 320)" }, // cool magenta
+    { sym: "A",     ext: "7",   rn: "V/ii",    w: 0.55, c: "oklch(0.66 0.14 48)"  }, // amber (secondary dom)
+    { sym: "B",     ext: "ø7",  rn: "viiø",    w: 0.42, c: "oklch(0.45 0.10 258)" }, // deep indigo (tension)
+    { sym: "A♭",    ext: "maj7",rn: "♭VI",     w: 0.38, c: "oklch(0.58 0.12 165)" }, // teal (borrowed)
+  ],
+  // progression (mock path)
+  progression: [
+    { sym: "F",  ext: "maj7", rn: "IV",  c: "oklch(0.72 0.13 135)", t: "0:32" },
+    { sym: "Dm", ext: "7",    rn: "ii",  c: "oklch(0.55 0.11 280)", t: "0:48" },
+    { sym: "G",  ext: "",     rn: "V",   c: "oklch(0.70 0.15 205)", t: "1:04" },
+    { sym: "C",  ext: "maj7", rn: "I",   c: "oklch(0.78 0.14 82)",  t: "1:22" },
+    { sym: "Am", ext: "",     rn: "vi",  c: "oklch(0.60 0.12 22)",  t: "1:40" },
+    { sym: "F",  ext: "maj7", rn: "IV",  c: "oklch(0.72 0.13 135)", t: "1:56" },
+    { sym: "C",  ext: "maj7", rn: "I",   c: "oklch(0.78 0.14 82)",  t: "2:12", now: true },
+  ],
+  // keys that contain Cmaj7
+  keys: [
+    { sym: "C major",     rel: "I",   angle: -Math.PI/2 },
+    { sym: "G major",     rel: "IV",  angle: -Math.PI/2 + (Math.PI*2)/6 },
+    { sym: "A minor",     rel: "III", angle: -Math.PI/2 + (Math.PI*2)*2/6 },
+    { sym: "D dorian",    rel: "VII", angle: -Math.PI/2 + (Math.PI*2)*3/6 },
+    { sym: "E phrygian",  rel: "VI",  angle: -Math.PI/2 + (Math.PI*2)*4/6 },
+    { sym: "F lydian",    rel: "V",   angle: -Math.PI/2 + (Math.PI*2)*5/6 },
+  ],
+};
+
+/* ============================================================
+   TOROID RENDERER
+   ============================================================ */
+class Toroid {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.particles = [];
+    this.style = 'dotted';
+    this.count = 900;
+    this.currentColor = null;
+    this.suggestionColors = []; // array of {angle, color, weight}
+    this.progressionColors = []; // array of colors for the trail
+    this.rotX = 0.45;
+    this.rotY = 0;   // stays fixed — torus does NOT spin
+    this.t = 0;
+    this.lastT = performance.now();
+    this.R = 280;   // major radius
+    this.r = 95;    // minor radius
+    this.resize();
+    this.build();
+    window.addEventListener('resize', () => { this.resize(); this.build(); });
+    this.loop();
+  }
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    this.canvas.width = w * dpr; this.canvas.height = h * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.w = w; this.h = h;
+    const base = Math.min(w, h);
+    this.R = base * 0.28;
+    this.r = base * 0.095;
+  }
+  build() {
+    this.particles = [];
+    const N = this.count;
+    for (let i = 0; i < N; i++) {
+      // stratified sampling to keep density even
+      const u = (i / N) * Math.PI * 2 + Math.random() * 0.015;
+      const v = Math.random() * Math.PI * 2;
+      // Each particle carries a "band" index — inner band (near center tube top/bottom)
+      // vs outer band (outer equator). Used to pick color source.
+      const band = Math.abs(Math.cos(v)) > 0.55 ? 'outer' : 'inner';
+      this.particles.push({
+        u, v, band,
+        // each particle flows around the major axis u at its own slightly varied speed.
+        // inner-hole particles drift a touch slower so the center feels calmer.
+        speed: (0.10 + Math.random() * 0.10) * (band === 'inner' ? 0.75 : 1),
+        vDrift: (Math.random() - 0.5) * 0.05,  // tiny v-drift so particles wander across bands
+        jitter: (Math.random() - 0.5) * 0.4,
+        baseA: 0.4 + Math.random() * 0.6,
+        size: Math.random() * 1.1 + 0.3,
+        // cached color for crossfade across sector boundaries
+        curRgb: null,
+        curAlpha: 0,
+        tgtRgb: null,
+        tgtAlpha: 0,
+        mix: 1,
+      });
+    }
+  }
+  setCount(n) { this.count = n; this.build(); }
+  setStyle(s) { this.style = s; }
+  setCurrent(color) { this.currentColor = color; }
+  setSuggestions(arr) { this.suggestionColors = arr; }
+  setProgression(colors) { this.progressionColors = colors; }
+
+  // 3D torus point + projection
+  project(u, v, jitter = 0) {
+    const cosU = Math.cos(u), sinU = Math.sin(u);
+    const cosV = Math.cos(v), sinV = Math.sin(v);
+    const R = this.R, r = this.r + jitter * 2;
+    let x = (R + r * cosV) * cosU;
+    let y = (R + r * cosV) * sinU;
+    let z = r * sinV;
+    // rotate around X axis (tilt)
+    const cy = Math.cos(this.rotX), sy = Math.sin(this.rotX);
+    const y2 = y * cy - z * sy;
+    const z2 = y * sy + z * cy;
+    y = y2; z = z2;
+    // rotate around Y axis (slow spin)
+    const cz = Math.cos(this.rotY), sz = Math.sin(this.rotY);
+    const x2 = x * cz + z * sz;
+    const z3 = -x * sz + z * cz;
+    x = x2; z = z3;
+    // perspective
+    const persp = 1 / (1 + z * 0.0015);
+    return {
+      sx: this.w/2 + x * persp,
+      sy: this.h/2 + y * persp,
+      depth: z,
+      persp,
+    };
+  }
+
+  // Target color for a particle based on where it currently sits on the torus.
+  // Sectors are fixed in world space — they do NOT move with the particle.
+  targetColor(p) {
+    // Inner-band particles (facing the hole) always take the CURRENT chord color.
+    // This keeps the "eye" of the donut solid.
+    if (p.band === 'inner') {
+      if (this.currentColor) {
+        return { rgb: oklchToRgbApprox(this.currentColor), alpha: 0.3 + p.baseA * 0.4 };
+      }
+      return { rgb: '232,217,176', alpha: 0.35 };
+    }
+    // Outer band — look up the sector this particle's u currently falls into.
+    if (this.suggestionColors.length > 0) {
+      let best = null, bestD = Infinity;
+      for (const s of this.suggestionColors) {
+        let d = Math.abs(((p.u - s.angle + Math.PI) % (Math.PI*2)) - Math.PI);
+        if (d < bestD) { bestD = d; best = s; }
+      }
+      const sector = (Math.PI * 2) / this.suggestionColors.length;
+      const falloff = Math.max(0, 1 - (bestD / (sector * 0.55)));
+      const boosted = falloff * best.weight;
+      if (boosted < 0.05) return { rgb: '18,18,20', alpha: 0.55 };
+      return { rgb: oklchToRgbApprox(best.color), alpha: 0.2 + boosted * 0.7 };
+    }
+    // No suggestions yet — outer band glows faintly in current-chord color.
+    if (this.currentColor) {
+      return { rgb: oklchToRgbApprox(this.currentColor), alpha: 0.2 + p.baseA * 0.25 };
+    }
+    return { rgb: '232,217,176', alpha: 0.35 };
+  }
+
+  // Smoothly blend toward the target so a particle re-colors as it crosses a boundary.
+  updateParticleColor(p, dt) {
+    const t = this.targetColor(p);
+    if (!p.curRgb) {
+      p.curRgb = t.rgb; p.curAlpha = t.alpha;
+      return { color: p.curRgb, alpha: p.curAlpha };
+    }
+    // 0.22 units / sec feels right for a visible but calm crossfade
+    const k = Math.min(1, dt * 2.2);
+    const [cr,cg,cb] = p.curRgb.split(',').map(Number);
+    const [tr,tg,tb] = t.rgb.split(',').map(Number);
+    const nr = Math.round(cr + (tr-cr)*k);
+    const ng = Math.round(cg + (tg-cg)*k);
+    const nb = Math.round(cb + (tb-cb)*k);
+    p.curRgb = `${nr},${ng},${nb}`;
+    p.curAlpha = p.curAlpha + (t.alpha - p.curAlpha) * k;
+    return { color: p.curRgb, alpha: p.curAlpha };
+  }
+
+  drawTrail() {
+    if (!this.progressionColors || this.progressionColors.length < 2) return;
+    const ctx = this.ctx;
+    const N = this.progressionColors.length;
+    // Spiral inside the torus hole. Each node maps to a (u,v) along an inward spiral.
+    const points = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / Math.max(1, N - 1);
+      const u = -Math.PI/2 + t * Math.PI * 3.2;     // wraps ~1.6 turns
+      const radius = this.R * (0.55 - t * 0.4);     // spirals inward
+      const cosU = Math.cos(u), sinU = Math.sin(u);
+      let x = radius * cosU;
+      let y = radius * sinU;
+      let z = 0;
+      const cy = Math.cos(this.rotX), sy = Math.sin(this.rotX);
+      const y2 = y * cy - z * sy;
+      const z2 = y * sy + z * cy;
+      y = y2; z = z2;
+      const cz = Math.cos(this.rotY), sz = Math.sin(this.rotY);
+      const x2 = x * cz + z * sz;
+      const persp = 1 / (1 + (-x * sz + z * cz) * 0.0015);
+      points.push({ sx: this.w/2 + x2 * persp, sy: this.h/2 + y * persp, color: this.progressionColors[i] });
+    }
+    // Draw as gradient polyline
+    ctx.lineWidth = 1.2;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i-1], b = points[i];
+      const grad = ctx.createLinearGradient(a.sx, a.sy, b.sx, b.sy);
+      grad.addColorStop(0, `rgba(${oklchToRgbApprox(a.color)},0.55)`);
+      grad.addColorStop(1, `rgba(${oklchToRgbApprox(b.color)},0.75)`);
+      ctx.strokeStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy);
+      ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+    }
+    // Glow dots at each node
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const rgb = oklchToRgbApprox(p.color);
+      ctx.fillStyle = `rgba(${rgb}, ${i === points.length-1 ? 1 : 0.55})`;
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, i === points.length-1 ? 3.5 : 2, 0, Math.PI*2);
+      ctx.fill();
+      if (i === points.length-1) {
+        ctx.shadowColor = `rgba(${rgb}, 0.9)`;
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, 2.4, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+  }
+
+  loop() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.w, this.h);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.lastT) / 1000);
+    this.lastT = now;
+    this.t += dt;
+    // torus itself is stationary — rotY stays at 0.
+    // Particles flow along u.
+    for (const p of this.particles) {
+      p.u += p.speed * dt;
+      if (p.u > Math.PI * 2) p.u -= Math.PI * 2;
+      p.v += p.vDrift * dt;
+    }
+
+    // --- particles
+    // sort by depth for correct alpha blending
+    const projected = this.particles.map(p => {
+      const pj = this.project(p.u, p.v, p.jitter);
+      return { p, ...pj };
+    }).sort((a, b) => a.depth - b.depth);
+
+    for (const q of projected) {
+      const { p, sx, sy, depth, persp } = q;
+      const { color, alpha } = this.updateParticleColor(p, dt);
+      const a = alpha * (0.55 + persp * 0.6);
+      ctx.fillStyle = `rgba(${color}, ${Math.min(1, a)})`;
+      if (this.style === 'dotted' || this.style === 'stars') {
+        ctx.beginPath();
+        ctx.arc(sx, sy, p.size * persp * (this.style === 'stars' ? 1.4 : 1), 0, Math.PI*2);
+        ctx.fill();
+      } else if (this.style === 'rings') {
+        // draw tangential dashes
+        ctx.fillRect(sx, sy, 1.2 * persp, 0.6 * persp);
+      } else if (this.style === 'threads') {
+        // connect to a neighbor with a thin line — approximation
+        ctx.beginPath();
+        ctx.arc(sx, sy, 0.6 * persp, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    // --- progression trail on top
+    this.drawTrail();
+
+    requestAnimationFrame(() => this.loop());
+  }
+
+  // Return screen-space anchor for a given angle + normalized radius.
+  // Used to place suggestion labels and key labels outside the torus.
+  anchorAt(angle, radialFactor = 1.18) {
+    const u = angle;
+    const v = 0;
+    const cosU = Math.cos(u), sinU = Math.sin(u);
+    const R = this.R * radialFactor;
+    let x = R * cosU;
+    let y = R * sinU;
+    let z = 0;
+    const cy = Math.cos(this.rotX), sy = Math.sin(this.rotX);
+    const y2 = y * cy - z * sy;
+    y = y2;
+    return { sx: this.w/2 + x, sy: this.h/2 + y };
+  }
+}
+
+// Approximate oklch → rgb for canvas (canvas doesn't parse oklch directly in some browsers)
+function oklchToRgbApprox(oklchStr) {
+  // quick parse
+  const m = oklchStr.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)/);
+  if (!m) return '232,217,176';
+  const L = +m[1], C = +m[2], h = +m[3] * Math.PI / 180;
+  // OKLab → linear RGB (Ottosson's matrix)
+  const a_ = C * Math.cos(h);
+  const b_ = C * Math.sin(h);
+  const l_ = L + 0.3963377774 * a_ + 0.2158037573 * b_;
+  const m_ = L - 0.1055613458 * a_ - 0.0638541728 * b_;
+  const s_ = L - 0.0894841775 * a_ - 1.2914855480 * b_;
+  const l3 = l_*l_*l_, m3 = m_*m_*m_, s3 = s_*s_*s_;
+  let r =  4.0767416621*l3 - 3.3077115913*m3 + 0.2309699292*s3;
+  let g = -1.2684380046*l3 + 2.6097574011*m3 - 0.3413193965*s3;
+  let b = -0.0041960863*l3 - 0.7034186147*m3 + 1.7076147010*s3;
+  // linear→sRGB
+  const conv = v => {
+    v = Math.max(0, Math.min(1, v));
+    return v <= 0.0031308 ? 12.92*v : 1.055 * Math.pow(v, 1/2.4) - 0.055;
+  };
+  r = Math.round(conv(r) * 255);
+  g = Math.round(conv(g) * 255);
+  b = Math.round(conv(b) * 255);
+  return `${r},${g},${b}`;
+}
+
+/* ============================================================
+   STATE / UI
+   ============================================================ */
+const state = {
+  view: 'detected',
+  density: TWEAK_DEFAULTS.density,
+  accent: TWEAK_DEFAULTS.accent,
+  particleCount: TWEAK_DEFAULTS.particleCount,
+  toroidStyle: TWEAK_DEFAULTS.toroidStyle,
+  keyDisplay: TWEAK_DEFAULTS.keyDisplay,
+  showProgression: TWEAK_DEFAULTS.showProgression,
+};
+
+// Accent palette swaps the global --fg and tints the "empty" color
+const ACCENTS = {
+  ochre:     { fg: '#E8D9B0', current: 'oklch(0.78 0.14 82)' },
+  aurora:    { fg: '#BFE8D6', current: 'oklch(0.82 0.10 165)' },
+  ember:     { fg: '#E8BFA0', current: 'oklch(0.74 0.14 48)'  },
+  moonstone: { fg: '#C7CEE8', current: 'oklch(0.78 0.06 258)' },
+};
+
+const toroid = new Toroid(document.getElementById('toroid'));
+
+function applyAccent() {
+  const a = ACCENTS[state.accent] || ACCENTS.ochre;
+  document.documentElement.style.setProperty('--fg', a.fg);
+  // on idle, current=null so particles fall back to accent-tinted beige
+  COLORS.current = a.current;
+  if (state.view !== 'idle') toroid.setCurrent(a.current);
+}
+
+function renderChord() {
+  document.getElementById('chord-sym').innerHTML = 'C<span class="ext">maj7</span>';
+  document.getElementById('chord-qual').textContent = 'MAJOR 7 · TONIC · C MAJOR';
+  document.getElementById('chord-notes').innerHTML =
+    'C<span class="sep">·</span>E<span class="sep">·</span>G<span class="sep">·</span>B';
+}
+
+function renderKeys() {
+  const host = document.getElementById('orbit-keys');
+  host.innerHTML = '';
+  COLORS.keys.forEach((k, i) => {
+    const el = document.createElement('div');
+    el.className = 'key-label';
+    el.innerHTML = `<span class="sym">${k.sym}</span><span class="rel">${k.rel}</span>`;
+    host.appendChild(el);
+    // position on outer orbit
+    const radial = 1.55;
+    const pt = toroid.anchorAt(k.angle, radial);
+    el.style.left = pt.sx + 'px';
+    el.style.top = pt.sy + 'px';
+    requestAnimationFrame(() => el.classList.add('visible'));
+  });
+}
+
+function renderSuggestions() {
+  const host = document.getElementById('suggestions');
+  host.innerHTML = '';
+  const n = COLORS.suggestions.length;
+  const angles = [];
+  COLORS.suggestions.forEach((s, i) => {
+    const angle = -Math.PI/2 + (i / n) * Math.PI * 2;
+    angles.push({ angle, color: s.c, weight: s.w });
+    const el = document.createElement('div');
+    el.className = 'sugg';
+    el.style.setProperty('--sw', `oklch(${s.c.match(/[\d.]+/g).slice(0,3).join(' ')})`);
+    el.style.setProperty('--w', s.w);
+    el.innerHTML = `
+      <div class="swatch"></div>
+      <div class="sym">${s.sym}<span class="ext">${s.ext}</span></div>
+      <div class="rn">${s.rn}</div>
+      <div class="weight-bar"></div>
+    `;
+    host.appendChild(el);
+    const radial = 2.05;
+    const pt = toroid.anchorAt(angle, radial);
+    el.style.left = pt.sx + 'px';
+    el.style.top = pt.sy + 'px';
+    requestAnimationFrame(() => el.classList.add('visible'));
+  });
+  toroid.setSuggestions(angles);
+}
+
+function renderProgression() {
+  const host = document.getElementById('prog-list');
+  host.innerHTML = '';
+  COLORS.progression.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'prog-node' + (p.now ? ' now' : '');
+    el.style.setProperty('--nc', `oklch(${p.c.match(/[\d.]+/g).slice(0,3).join(' ')})`);
+    el.innerHTML = `
+      <div class="dot"></div>
+      <div class="sym">${p.sym}<span class="ext">${p.ext}</span></div>
+      <div class="meta">${p.rn} · ${p.t}</div>
+    `;
+    host.appendChild(el);
+  });
+  document.getElementById('prog-count').textContent = COLORS.progression.length;
+  document.getElementById('prog-time').textContent = COLORS.progression[COLORS.progression.length-1].t;
+  // feed trail
+  if (state.showProgression) {
+    toroid.setProgression(COLORS.progression.map(p => p.c));
+  } else {
+    toroid.setProgression([]);
+  }
+}
+
+function setState(view) {
+  state.view = view;
+  document.body.dataset.state = view;
+  document.querySelectorAll('.state-demo button').forEach(b => {
+    b.classList.toggle('active', b.dataset.state === view);
+  });
+  if (view === 'idle') {
+    toroid.setCurrent(null);
+    toroid.setSuggestions([]);
+    toroid.setProgression([]);
+  } else if (view === 'detected') {
+    toroid.setCurrent(COLORS.current);
+    toroid.setSuggestions(COLORS.suggestions.map((s, i) => ({
+      angle: -Math.PI/2 + (i / COLORS.suggestions.length) * Math.PI * 2,
+      color: s.c, weight: s.w
+    })));
+    toroid.setProgression([]);
+    renderKeys();
+    renderSuggestions();
+    renderChord();
+  } else if (view === 'progression') {
+    toroid.setCurrent(COLORS.current);
+    toroid.setSuggestions(COLORS.suggestions.map((s, i) => ({
+      angle: -Math.PI/2 + (i / COLORS.suggestions.length) * Math.PI * 2,
+      color: s.c, weight: s.w
+    })));
+    if (state.showProgression) toroid.setProgression(COLORS.progression.map(p => p.c));
+    renderKeys();
+    renderSuggestions();
+    renderChord();
+    renderProgression();
+  }
+}
+
+// Re-anchor labels on resize + on rotation tick (light reflow)
+let anchorTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(anchorTimer);
+  anchorTimer = setTimeout(() => {
+    if (state.view !== 'idle') { renderKeys(); renderSuggestions(); }
+  }, 100);
+});
+
+/* State demo buttons */
+document.querySelectorAll('.state-demo button').forEach(b => {
+  b.addEventListener('click', () => setState(b.dataset.state));
+});
+
+/* Mic demo */
+let meter = 0, meterDir = 1;
+setInterval(() => {
+  meter += (Math.random() * 0.25 - 0.1) * meterDir;
+  if (meter > 0.85) meterDir = -1;
+  if (meter < 0.15) meterDir = 1;
+  document.getElementById('meter-fill').style.height = (meter * 100) + '%';
+}, 90);
+
+document.getElementById('mic-btn').addEventListener('click', (e) => {
+  e.currentTarget.classList.toggle('on');
+  const on = e.currentTarget.classList.contains('on');
+  document.getElementById('brand-dot').classList.toggle('off', !on);
+});
+
+/* ============================================================
+   TWEAKS — panel + host protocol
+   ============================================================ */
+const tweaksEl = document.getElementById('tweaks');
+document.getElementById('tweaks-toggle').addEventListener('click', () => tweaksEl.classList.toggle('open'));
+document.getElementById('tweaks-close').addEventListener('click', () => tweaksEl.classList.remove('open'));
+
+function applyTweaks() {
+  document.body.dataset.density = state.density;
+  document.body.dataset.accent = state.accent;
+  document.body.dataset.keydisplay = state.keyDisplay;
+  document.body.dataset.showProg = state.showProgression ? 'true' : 'false';
+  applyAccent();
+  toroid.setStyle(state.toroidStyle);
+  toroid.setCount(state.particleCount);
+  // reflect in UI
+  document.querySelectorAll('.tweaks .seg').forEach(seg => {
+    const key = seg.dataset.tweak;
+    const v = key === 'density' ? state.density
+            : key === 'accent' ? state.accent
+            : key === 'toroid' ? state.toroidStyle
+            : key === 'keydisplay' ? state.keyDisplay
+            : null;
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  });
+  document.getElementById('pc').value = state.particleCount;
+  document.getElementById('pc-val').textContent = state.particleCount;
+  document.getElementById('showprog-check').classList.toggle('on', state.showProgression);
+  // re-anchor
+  setState(state.view);
+}
+
+function setTweak(key, val) {
+  state[key] = val;
+  applyTweaks();
+  const payload = {};
+  const map = { density: 'density', accent: 'accent', toroidStyle: 'toroidStyle',
+                keyDisplay: 'keyDisplay', particleCount: 'particleCount',
+                showProgression: 'showProgression' };
+  payload[map[key]] = val;
+  try { window.parent.postMessage({ type: '__edit_mode_set_keys', edits: payload }, '*'); } catch (e) {}
+}
+
+document.querySelectorAll('.tweaks .seg').forEach(seg => {
+  const key = seg.dataset.tweak;
+  seg.querySelectorAll('button').forEach(b => {
+    b.addEventListener('click', () => {
+      const map = { density: 'density', accent: 'accent', toroid: 'toroidStyle', keydisplay: 'keyDisplay' };
+      setTweak(map[key], b.dataset.v);
+    });
+  });
+});
+document.getElementById('pc').addEventListener('input', e => {
+  setTweak('particleCount', +e.target.value);
+});
+document.getElementById('showprog-check').addEventListener('click', () => {
+  setTweak('showProgression', !state.showProgression);
+});
+
+/* Host contract */
+window.addEventListener('message', (ev) => {
+  const d = ev.data || {};
+  if (d.type === '__activate_edit_mode') tweaksEl.classList.add('open');
+  if (d.type === '__deactivate_edit_mode') tweaksEl.classList.remove('open');
+});
+try { window.parent.postMessage({ type: '__edit_mode_available' }, '*'); } catch(e) {}
+
+/* Initial render */
+applyTweaks();
+setState('detected');
+</script>
+</body>
+</html>
