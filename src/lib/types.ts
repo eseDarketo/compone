@@ -90,7 +90,7 @@ export type Progression = {
 export type AccentPalette = "ochre" | "aurora" | "ember" | "moonstone";
 export type Density = "compact" | "spacious";
 export type KeyDisplay = "orbital" | "tags" | "hidden";
-export type ToroidStyle = "orbit-rings" | "dotted" | "threads" | "constellation";
+export type ToroidStyle = "dotted" | "rings" | "threads" | "stars";
 
 export type UiState = {
   density: Density;
