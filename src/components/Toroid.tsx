@@ -1,30 +1,62 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { ToroidStyle } from "@/lib/types";
+import { Toroid as ToroidEngine, type SuggestionColor } from "@/lib/toroid";
 
-export function Toroid() {
+type Props = {
+  currentColor: string | null;
+  suggestions: SuggestionColor[];
+  progression: string[];
+  style: ToroidStyle;
+  particleCount: number;
+  onEngine?: (engine: ToroidEngine | null) => void;
+};
+
+export function Toroid({
+  currentColor,
+  suggestions,
+  progression,
+  style,
+  particleCount,
+  onEngine,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<ToroidEngine | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const resize = () => {
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const engine = new ToroidEngine(canvas);
+    engineRef.current = engine;
+    engine.start();
+    onEngine?.(engine);
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+      onEngine?.(null);
     };
+  }, [onEngine]);
 
-    resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
+  useEffect(() => {
+    engineRef.current?.setCurrent(currentColor);
+  }, [currentColor]);
+
+  useEffect(() => {
+    engineRef.current?.setSuggestions(suggestions);
+  }, [suggestions]);
+
+  useEffect(() => {
+    engineRef.current?.setProgression(progression);
+  }, [progression]);
+
+  useEffect(() => {
+    engineRef.current?.setStyle(style);
+  }, [style]);
+
+  useEffect(() => {
+    engineRef.current?.setCount(particleCount);
+  }, [particleCount]);
 
   return (
     <canvas
