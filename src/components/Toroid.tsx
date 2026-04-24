@@ -10,6 +10,8 @@ type Props = {
   progression: string[];
   style: ToroidStyle;
   particleCount: number;
+  innerSpeed: number;
+  outerSpeed: number;
   onEngine?: (engine: ToroidEngine | null) => void;
 };
 
@@ -19,6 +21,8 @@ export function Toroid({
   progression,
   style,
   particleCount,
+  innerSpeed,
+  outerSpeed,
   onEngine,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -57,6 +61,14 @@ export function Toroid({
   useEffect(() => {
     engineRef.current?.setCount(particleCount);
   }, [particleCount]);
+
+  useEffect(() => {
+    engineRef.current?.setInnerSpeed(innerSpeed);
+  }, [innerSpeed]);
+
+  useEffect(() => {
+    engineRef.current?.setOuterSpeed(outerSpeed);
+  }, [outerSpeed]);
 
   return (
     <canvas
