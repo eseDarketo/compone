@@ -38,3 +38,38 @@ body {
   font-family: var(--font-mono), ui-monospace, monospace;
   overflow: hidden;
 }
+
+/* Range slider — observatory styling. */
+.compone-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  background: var(--fg-faint);
+  border-radius: 0;
+  outline: none;
+}
+.compone-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--fg);
+  border: none;
+  box-shadow: 0 0 8px rgba(232, 217, 176, 0.45);
+  cursor: pointer;
+}
+.compone-slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--fg);
+  border: none;
+  box-shadow: 0 0 8px rgba(232, 217, 176, 0.45);
+  cursor: pointer;
+}
+.compone-slider::-moz-range-track {
+  height: 2px;
+  background: var(--fg-faint);
+  border: none;
+}
