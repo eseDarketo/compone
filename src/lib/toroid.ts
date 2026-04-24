@@ -10,7 +10,6 @@ export type SuggestionColor = {
 type Particle = {
   u: number;
   v: number;
-  band: "inner" | "outer";
   speed: number;
   vDrift: number;
   jitter: number;
@@ -31,6 +30,12 @@ export class Toroid {
   private progressionColors: string[] = [];
   private rotX = 0;
   private rotY = 0;
+  // Angular orbit speed is scaled per-particle by tube position. Inner rim (v ≈ π,
+  // closer to the screen center) uses innerSpeed; outer rim (v ≈ 0, the donut's outer
+  // edge) uses outerSpeed. Linearly interpolated by (cos(v) + 1) / 2.
+  // Tweak these to dial inner vs. outer rotation speed.
+  private innerSpeed = 0.35;
+  private outerSpeed = 1.0;
   private lastT = 0;
   private w = 0;
   private h = 0;
@@ -40,6 +45,7 @@ export class Toroid {
   private r = 95;
   private rafId: number | null = null;
   private running = false;
+  private ro: ResizeObserver | null = null;
   private onResize = () => {
     this.resize();
     this.build();
@@ -59,6 +65,11 @@ export class Toroid {
     this.running = true;
     this.lastT = performance.now();
     window.addEventListener("resize", this.onResize);
+    // Observe the canvas's parent so the torus reflows when sidebars change width.
+    if (typeof ResizeObserver !== "undefined" && this.canvas.parentElement) {
+      this.ro = new ResizeObserver(() => this.onResize());
+      this.ro.observe(this.canvas.parentElement);
+    }
     const tick = () => {
       if (!this.running) return;
       this.loop();
@@ -72,6 +83,8 @@ export class Toroid {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.rafId = null;
     window.removeEventListener("resize", this.onResize);
+    this.ro?.disconnect();
+    this.ro = null;
   }
 
   setCount(n: number) {
@@ -95,6 +108,14 @@ export class Toroid {
     this.progressionColors = colors;
   }
 
+  setInnerSpeed(s: number) {
+    this.innerSpeed = s;
+  }
+
+  setOuterSpeed(s: number) {
+    this.outerSpeed = s;
+  }
+
   // Return screen-space anchor for a given angle + normalized radius.
   // Used to place suggestion labels and key labels outside the torus.
   anchorAt(angle: number, radialFactor = 1.18) {
@@ -108,8 +129,10 @@ export class Toroid {
 
   private resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const parent = this.canvas.parentElement;
+    const rect = parent?.getBoundingClientRect();
+    const w = rect && rect.width > 0 ? rect.width : window.innerWidth;
+    const h = rect && rect.height > 0 ? rect.height : window.innerHeight;
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.canvas.width = w * dpr;
@@ -151,15 +174,10 @@ export class Toroid {
     for (let i = 0; i < N; i++) {
       const u = (i / N) * Math.PI * 2 + Math.random() * 0.015;
       const v = Math.random() * Math.PI * 2;
-      // Strict "facing the hole": only the innermost rim of the tube cross-section
-      // (cos(v) < -0.5, i.e. v near π) glows the current chord color. Everything else
-      // is outer band and gets sector colors.
-      const band: "inner" | "outer" = Math.cos(v) < -0.5 ? "inner" : "outer";
       this.particles.push({
         u,
         v,
-        band,
-        speed: (0.1 + Math.random() * 0.1) * (band === "inner" ? 0.65 : 1),
+        speed: 0.1 + Math.random() * 0.1,
         vDrift: (Math.random() - 0.5) * 0.05,
         jitter: (Math.random() - 0.5) * 0.4,
         baseA: 0.4 + Math.random() * 0.6,
@@ -204,11 +222,16 @@ export class Toroid {
     };
   }
 
-  // Inner-band particles always carry the current chord color (the donut's "eye").
-  // Outer-band particles take the color of the nearest suggestion sector, with angular
-  // falloff fading to near-black between sectors.
+  // The inner rim of the tube cross-section (v near π, cos(v) < -0.5) is treated as a
+  // color *zone* — any particle currently passing through it picks up the current chord
+  // color. Outside that zone, particles take the color of the nearest suggestion sector,
+  // with angular falloff fading to near-black between sectors. Because particles drift
+  // through v, they continuously cycle in/out of the inner zone — and the temporal lerp
+  // in updateParticleColor smooths the transition.
   private targetColor(p: Particle): { rgb: string; alpha: number } {
-    if (p.band === "inner") {
+    const inInnerZone = Math.cos(p.v) < -0.5;
+
+    if (inInnerZone) {
       if (this.currentColor) {
         return {
           rgb: oklchToRgbApprox(this.currentColor),
@@ -266,71 +289,6 @@ export class Toroid {
     return { color: p.curRgb, alpha: p.curAlpha };
   }
 
-  private drawTrail() {
-    if (!this.progressionColors || this.progressionColors.length < 2) return;
-    const ctx = this.ctx;
-    const N = this.progressionColors.length;
-    const points: { sx: number; sy: number; color: string }[] = [];
-
-    for (let i = 0; i < N; i++) {
-      const t = i / Math.max(1, N - 1);
-      const u = -Math.PI / 2 + t * Math.PI * 3.2;
-      const radius = this.R * (0.55 - t * 0.4);
-      const cosU = Math.cos(u);
-      const sinU = Math.sin(u);
-      let x = radius * cosU;
-      let y = radius * sinU;
-      let z = 0;
-      const cy = Math.cos(this.rotX);
-      const sy = Math.sin(this.rotX);
-      const y2 = y * cy - z * sy;
-      const z2 = y * sy + z * cy;
-      y = y2;
-      z = z2;
-      const cz = Math.cos(this.rotY);
-      const sz = Math.sin(this.rotY);
-      const x2 = x * cz + z * sz;
-      const persp = 1 / (1 + (-x * sz + z * cz) * 0.0015);
-      points.push({
-        sx: this.cx + x2 * persp,
-        sy: this.cy + y * persp,
-        color: this.progressionColors[i],
-      });
-    }
-
-    ctx.lineWidth = 1.2;
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      const grad = ctx.createLinearGradient(a.sx, a.sy, b.sx, b.sy);
-      grad.addColorStop(0, `rgba(${oklchToRgbApprox(a.color)},0.55)`);
-      grad.addColorStop(1, `rgba(${oklchToRgbApprox(b.color)},0.75)`);
-      ctx.strokeStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(a.sx, a.sy);
-      ctx.lineTo(b.sx, b.sy);
-      ctx.stroke();
-    }
-
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i];
-      const isLast = i === points.length - 1;
-      const rgb = oklchToRgbApprox(p.color);
-      ctx.fillStyle = `rgba(${rgb}, ${isLast ? 1 : 0.55})`;
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, isLast ? 3.5 : 2, 0, Math.PI * 2);
-      ctx.fill();
-      if (isLast) {
-        ctx.shadowColor = `rgba(${rgb}, 0.9)`;
-        ctx.shadowBlur = 18;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-      }
-    }
-  }
-
   private loop() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.w, this.h);
@@ -340,7 +298,10 @@ export class Toroid {
     this.lastT = now;
 
     for (const p of this.particles) {
-      p.u += p.speed * dt;
+      // cos(v) is -1 at inner rim, +1 at outer rim → t in [0,1] → scale in [innerSpeed, outerSpeed].
+      const t = (Math.cos(p.v) + 1) / 2;
+      const speedScale = this.innerSpeed + (this.outerSpeed - this.innerSpeed) * t;
+      p.u += p.speed * dt * speedScale;
       if (p.u > Math.PI * 2) p.u -= Math.PI * 2;
       p.v += p.vDrift * dt;
     }
@@ -375,7 +336,5 @@ export class Toroid {
         ctx.fill();
       }
     }
-
-    this.drawTrail();
   }
 }
