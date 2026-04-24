@@ -10,14 +10,26 @@ import {
 } from "@/lib/mock";
 import { oklchToRgbApprox } from "@/lib/color";
 import type { Toroid as ToroidEngine } from "@/lib/toroid";
+import type { ToroidStyle } from "@/lib/types";
 
 type ViewState = "idle" | "detected" | "progression";
 
-const SUGGESTION_RADIAL = 2.05;
+const SUGGESTION_RADIAL = 1.5;
+
+const STYLE_OPTIONS: { value: ToroidStyle; label: string }[] = [
+  { value: "dotted", label: "Dot" },
+  { value: "rings", label: "Ring" },
+  { value: "threads", label: "Thread" },
+  { value: "stars", label: "Star" },
+];
 
 export function ComposerView() {
   const [view, setView] = useState<ViewState>("detected");
   const [engine, setEngine] = useState<ToroidEngine | null>(null);
+  const [style, setStyle] = useState<ToroidStyle>("dotted");
+  const [particleCount, setParticleCount] = useState(900);
+  const [innerSpeed, setInnerSpeed] = useState(0.35);
+  const [outerSpeed, setOuterSpeed] = useState(1.0);
 
   const onEngine = useCallback(
     (e: ToroidEngine | null) => setEngine(e),
@@ -35,23 +47,40 @@ export function ComposerView() {
   const currentColor = view === "idle" ? null : MOCK_CURRENT_CHORD.color;
 
   return (
-    <div className="fixed inset-0 overflow-hidden">
-      <Toroid
-        currentColor={currentColor}
-        suggestions={suggestions}
-        progression={progression}
-        style="dotted"
-        particleCount={900}
-        onEngine={onEngine}
+    <div className="fixed inset-0 flex overflow-hidden">
+      {view === "progression" && <ProgressionColumn />}
+
+      <div className="relative flex-1 min-w-0">
+        <Toroid
+          currentColor={currentColor}
+          suggestions={suggestions}
+          progression={progression}
+          style={style}
+          particleCount={particleCount}
+          innerSpeed={innerSpeed}
+          outerSpeed={outerSpeed}
+          onEngine={onEngine}
+        />
+
+        <main className="pointer-events-none relative z-10 flex h-full items-center justify-center">
+          {view === "idle" ? <IdleCenter /> : <ChordCenter />}
+        </main>
+
+        {view !== "idle" && <SuggestionsRing engine={engine} />}
+      </div>
+
+      <ControlPanel
+        view={view}
+        onView={setView}
+        style={style}
+        onStyle={setStyle}
+        particleCount={particleCount}
+        onParticleCount={setParticleCount}
+        innerSpeed={innerSpeed}
+        onInnerSpeed={setInnerSpeed}
+        outerSpeed={outerSpeed}
+        onOuterSpeed={setOuterSpeed}
       />
-
-      <main className="pointer-events-none relative z-10 flex h-full items-center justify-center">
-        {view === "idle" ? <IdleCenter /> : <ChordCenter />}
-      </main>
-
-      {view !== "idle" && <SuggestionsRing engine={engine} />}
-      {view === "progression" && <ProgressionRibbon />}
-      <ViewSwitcher view={view} onChange={setView} />
     </div>
   );
 }
@@ -91,7 +120,7 @@ function ChordCenter() {
       <div
         className="font-serif font-light text-[color:var(--fg)]"
         style={{
-          fontSize: "clamp(120px, 14vw, 220px)",
+          fontSize: "clamp(80px, 10vw, 140px)",
           lineHeight: 0.9,
           letterSpacing: "-0.02em",
           textShadow: "0 0 60px rgba(232,217,176,0.18)",
@@ -152,9 +181,13 @@ function SuggestionsRing({ engine }: { engine: ToroidEngine | null }) {
     const onResize = () => requestAnimationFrame(update);
     window.addEventListener("resize", onResize);
     const t = setTimeout(() => setVisible(true), 50);
+    // Re-anchor periodically — covers parent-driven resizes (sidebars toggling) that
+    // don't fire window resize.
+    const interval = setInterval(update, 250);
     return () => {
       window.removeEventListener("resize", onResize);
       clearTimeout(t);
+      clearInterval(interval);
       setVisible(false);
     };
   }, [engine]);
@@ -162,7 +195,7 @@ function SuggestionsRing({ engine }: { engine: ToroidEngine | null }) {
   if (!engine || positions.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20">
+    <div className="pointer-events-none absolute inset-0 z-20">
       {MOCK_SUGGESTIONS.map((s, i) => {
         const p = positions[i];
         if (!p) return null;
@@ -218,7 +251,7 @@ function SuggestionLabel({
       <div
         className="font-serif font-light text-[color:var(--fg)]"
         style={{
-          fontSize: "28px",
+          fontSize: "26px",
           letterSpacing: "-0.01em",
           lineHeight: 1,
         }}
@@ -263,29 +296,34 @@ function SuggestionLabel({
   );
 }
 
-function ProgressionRibbon() {
+function ProgressionColumn() {
   const nodes = MOCK_PROGRESSION;
   const last = nodes[nodes.length - 1];
   return (
-    <div
-      className="fixed inset-x-0 bottom-0 z-20"
+    <aside
+      className="relative z-30 flex h-full flex-col border-r border-[color:var(--fg-faint)] overflow-x-visible"
       style={{
-        padding: "24px 32px 22px",
-        background:
-          "linear-gradient(to top, rgba(5,5,6,0.7), transparent)",
+        width: "200px",
+        background: "rgba(10,10,11,0.78)",
+        backdropFilter: "blur(8px)",
+        padding: "20px 18px 22px",
       }}
     >
       <div
-        className="mb-3 flex justify-between font-mono uppercase text-[color:var(--fg-faint)]"
+        className="mb-1 font-mono uppercase text-[color:var(--fg-faint)]"
         style={{ fontSize: "10px", letterSpacing: "0.4em" }}
       >
-        <span>Progression · Session path</span>
-        <span className="text-[color:var(--fg-dim)]">
-          {nodes.length} chords · {last.t}
-        </span>
+        Progression
       </div>
       <div
-        className="flex items-center overflow-x-auto pb-1.5"
+        className="mb-5 font-mono text-[color:var(--fg-dim)]"
+        style={{ fontSize: "9px", letterSpacing: "0.25em" }}
+      >
+        {nodes.length} chords · {last.t}
+      </div>
+
+      <div
+        className="flex-1 space-y-3 overflow-visible"
         style={{ scrollbarWidth: "none" }}
       >
         {nodes.map((n, i) => {
@@ -294,11 +332,11 @@ function ProgressionRibbon() {
           return (
             <div
               key={i}
-              className="relative flex flex-col items-center"
-              style={{ minWidth: "82px", padding: "0 6px" }}
+              className="flex items-center gap-3"
+              style={{ opacity: isNow ? 1 : 0.85 }}
             >
               <div
-                className="mb-2.5 rounded-full"
+                className="shrink-0 rounded-full"
                 style={{
                   width: "8px",
                   height: "8px",
@@ -309,25 +347,27 @@ function ProgressionRibbon() {
                     : undefined,
                 }}
               />
-              <div
-                className="font-serif font-light text-[color:var(--fg)]"
-                style={{ fontSize: "20px", lineHeight: 1 }}
-              >
-                {n.sym}
-                {n.ext && (
-                  <span
-                    className="italic text-[color:var(--fg-dim)]"
-                    style={{ fontSize: "0.55em", verticalAlign: "super" }}
-                  >
-                    {n.ext}
-                  </span>
-                )}
-              </div>
-              <div
-                className="mt-1.5 font-mono uppercase text-[color:var(--fg-faint)]"
-                style={{ fontSize: "8px", letterSpacing: "0.25em" }}
-              >
-                {n.rn} · {n.t}
+              <div className="min-w-0 flex-1">
+                <div
+                  className="font-serif font-light text-[color:var(--fg)]"
+                  style={{ fontSize: "20px", lineHeight: 1 }}
+                >
+                  {n.sym}
+                  {n.ext && (
+                    <span
+                      className="italic text-[color:var(--fg-dim)]"
+                      style={{ fontSize: "0.55em", verticalAlign: "super" }}
+                    >
+                      {n.ext}
+                    </span>
+                  )}
+                </div>
+                <div
+                  className="mt-1 font-mono uppercase text-[color:var(--fg-faint)]"
+                  style={{ fontSize: "8px", letterSpacing: "0.25em" }}
+                >
+                  {n.rn} · {n.t}
+                </div>
               </div>
             </div>
           );
@@ -339,45 +379,205 @@ function ProgressionRibbon() {
           50% { transform: scale(1.35); }
         }
       `}</style>
+    </aside>
+  );
+}
+
+function ControlPanel({
+  view,
+  onView,
+  style,
+  onStyle,
+  particleCount,
+  onParticleCount,
+  innerSpeed,
+  onInnerSpeed,
+  outerSpeed,
+  onOuterSpeed,
+}: {
+  view: ViewState;
+  onView: (v: ViewState) => void;
+  style: ToroidStyle;
+  onStyle: (s: ToroidStyle) => void;
+  particleCount: number;
+  onParticleCount: (n: number) => void;
+  innerSpeed: number;
+  onInnerSpeed: (n: number) => void;
+  outerSpeed: number;
+  onOuterSpeed: (n: number) => void;
+}) {
+  return (
+    <aside
+      className="relative z-30 flex h-full flex-col overflow-y-auto border-l border-[color:var(--fg-faint)]"
+      style={{
+        width: "240px",
+        background: "rgba(10,10,11,0.78)",
+        backdropFilter: "blur(8px)",
+        padding: "20px 18px",
+        scrollbarWidth: "thin",
+      }}
+    >
+      <Section label="View · dev">
+        <ToggleGroup
+          value={view}
+          onChange={onView}
+          options={[
+            { value: "idle", label: "Idle" },
+            { value: "detected", label: "Detected" },
+            { value: "progression", label: "Path" },
+          ]}
+        />
+      </Section>
+
+      <Section label="Particles">
+        <div className="space-y-4">
+          <ToggleGroup
+            value={style}
+            onChange={onStyle}
+            options={STYLE_OPTIONS}
+          />
+          <Slider
+            label="Count"
+            value={particleCount}
+            min={200}
+            max={3000}
+            step={50}
+            display={String(particleCount)}
+            onChange={onParticleCount}
+          />
+        </div>
+      </Section>
+
+      <Section label="Speed" last>
+        <div className="space-y-4">
+          <Slider
+            label="Inner"
+            value={innerSpeed}
+            min={0}
+            max={2}
+            step={0.05}
+            display={innerSpeed.toFixed(2)}
+            onChange={onInnerSpeed}
+          />
+          <Slider
+            label="Outer"
+            value={outerSpeed}
+            min={0}
+            max={2}
+            step={0.05}
+            display={outerSpeed.toFixed(2)}
+            onChange={onOuterSpeed}
+          />
+        </div>
+      </Section>
+    </aside>
+  );
+}
+
+function Section({
+  label,
+  children,
+  last,
+}: {
+  label: string;
+  children: React.ReactNode;
+  last?: boolean;
+}) {
+  return (
+    <section
+      className={
+        last
+          ? "py-5"
+          : "border-b border-[color:var(--fg-faint)]/40 py-5 first:pt-0"
+      }
+    >
+      <div
+        className="mb-3 font-mono uppercase text-[color:var(--fg-faint)]"
+        style={{ fontSize: "9px", letterSpacing: "0.4em" }}
+      >
+        {label}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ToggleGroup<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
+}) {
+  return (
+    <div className="flex border border-[color:var(--fg-faint)]">
+      {options.map((opt) => {
+        const active = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            onClick={() => onChange(opt.value)}
+            className="flex-1 font-mono uppercase transition-colors"
+            style={{
+              fontSize: "9px",
+              letterSpacing: "0.2em",
+              padding: "8px 6px",
+              background: active ? "rgba(232,217,176,0.08)" : "transparent",
+              color: active ? "var(--fg)" : "var(--fg-faint)",
+              border: "none",
+              cursor: "pointer",
+            }}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function ViewSwitcher({
-  view,
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  display,
   onChange,
 }: {
-  view: ViewState;
-  onChange: (v: ViewState) => void;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  display: string;
+  onChange: (n: number) => void;
 }) {
-  const options: ViewState[] = ["idle", "detected", "progression"];
   return (
-    <div
-      className="fixed right-6 top-20 z-40 flex border border-[color:var(--fg-faint)]"
-      style={{
-        background: "rgba(10,10,11,0.9)",
-        backdropFilter: "blur(8px)",
-      }}
-    >
-      {options.map((v) => (
-        <button
-          key={v}
-          onClick={() => onChange(v)}
-          className="font-mono uppercase transition-colors"
-          style={{
-            fontSize: "9px",
-            letterSpacing: "0.3em",
-            padding: "10px 14px",
-            color: view === v ? "var(--fg)" : "var(--fg-faint)",
-            background:
-              view === v ? "rgba(232,217,176,0.08)" : "transparent",
-            border: "none",
-            cursor: "pointer",
-          }}
+    <div>
+      <div
+        className="mb-2 flex justify-between font-mono uppercase text-[color:var(--fg-faint)]"
+        style={{ fontSize: "9px", letterSpacing: "0.3em" }}
+      >
+        <span>{label}</span>
+        <span
+          className="text-[color:var(--fg-dim)]"
+          style={{ letterSpacing: "0.1em" }}
         >
-          {v === "progression" ? "With path" : v}
-        </button>
-      ))}
+          {display}
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="compone-slider w-full cursor-pointer"
+      />
     </div>
   );
 }
